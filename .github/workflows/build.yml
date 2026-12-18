@@ -1,0 +1,67 @@
+# MovPlay 本体（64 / 32 ビット）とインストーラーを GitHub でビルドする。
+# FFmpeg は確かめ済みのものを Release「deps-ffmpeg-8.1.1」から使う（作り方は src/build-ffmpeg.sh と src/build-vpx.sh）。
+# v で始まるタグを送ると、できた MovPlaySetup.exe をそのタグの Release に載せる。
+name: build
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DEPS: movplay-deps-ffmpeg-8.1.1.zip
+      DEPS_SHA256: 57734A8527890456A0BEAF5A0FA0A1694665A2DB01CC65E8A4D764E4BCF8C103
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: FFmpeg の部品を用意する
+        shell: pwsh
+        run: |
+          gh release download deps-ffmpeg-8.1.1 --repo $env:GITHUB_REPOSITORY --pattern $env:DEPS --dir $env:RUNNER_TEMP
+          $zip = Join-Path $env:RUNNER_TEMP $env:DEPS
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:DEPS_SHA256) { throw 'FFmpeg の部品が壊れているか、別物です' }
+          $d = Join-Path $env:RUNNER_TEMP 'deps'; Expand-Archive $zip $d
+          $b = Join-Path $env:USERPROFILE 'movplay-build'
+          New-Item -ItemType Directory -Force "$b\ffmpeg-work\install", "$b\build32-1\ffmpeg-work\install" | Out-Null
+          Copy-Item -Recurse "$d\include" "$b\ffmpeg-work\install\include"
+          Copy-Item -Recurse "$d\include" "$b\build32-1\ffmpeg-work\install\include"
+          Copy-Item -Recurse "$d\x86\ffmpeg" "$b\build32-1\ffmpeg"
+          Copy-Item -Recurse "$d\x64\ffmpeg" "$env:GITHUB_WORKSPACE\ffmpeg"
+
+      - name: 32 ビット版をビルドする
+        shell: cmd
+        run: call src\build-x86.bat compile
+
+      - name: 64 ビット版とインストーラーをビルドする
+        shell: cmd
+        run: call src\build.bat
+
+      - name: 結果を確かめる
+        shell: pwsh
+        run: |
+          $f = 'dist\MovPlaySetup.exe'
+          $p = Start-Process $f -ArgumentList '--verify' -Wait -PassThru -WindowStyle Hidden
+          if ($p.ExitCode -ne 0) { throw "--verify が $($p.ExitCode) を返しました" }
+          $h = (Get-FileHash $f -Algorithm SHA256).Hash
+          "| ファイル | 大きさ | SHA-256 |`n|---|---|---|`n| MovPlaySetup.exe | $((Get-Item $f).Length) B | ``$h`` |" >> $env:GITHUB_STEP_SUMMARY
+          "SHA256=$h" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MovPlaySetup
+          path: dist/MovPlaySetup.exe
+
+      - name: Release に載せる
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --repo $env:GITHUB_REPOSITORY --title "MovPlay $tag" --notes "SHA-256: $env:SHA256" }
+          gh release upload $tag dist\MovPlaySetup.exe --repo $env:GITHUB_REPOSITORY --clobber

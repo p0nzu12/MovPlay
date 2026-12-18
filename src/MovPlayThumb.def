@@ -1,0 +1,4 @@
+LIBRARY MovPlayThumb
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

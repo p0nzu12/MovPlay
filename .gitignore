@@ -1,0 +1,9 @@
+dist/
+ffmpeg/
+*.exe
+*.dll
+*.obj
+*.lib
+*.exp
+*.pdb
+*.bak*

@@ -1,0 +1,4 @@
+7-Zip LZMA SDK 23.01 by Igor Pavlov (public domain).
+Decoder dependencies only, unmodified C# sources.
+https://www.7-zip.org/a/lzma2301.7z
+SHA256 317DD834D6BBFD95433488B832E823CD3D4D420101436422C03AF88507DD1370
