@@ -23,8 +23,13 @@ jobs:
       - name: FFmpeg の部品を用意する
         shell: pwsh
         run: |
-          gh release download deps-ffmpeg-8.1.1 --repo $env:GITHUB_REPOSITORY --pattern $env:DEPS --dir $env:RUNNER_TEMP
           $zip = Join-Path $env:RUNNER_TEMP $env:DEPS
+          # Public, pinned upstream asset. Forks need no release or token of their own.
+          $url = "https://github.com/p0nzu12/MovPlay/releases/download/deps-ffmpeg-8.1.1/$env:DEPS"
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --retry-all-errors --retry-delay 5 --max-time 90 --output $zip $url
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $zip -PathType Leaf)) {
+            throw "FFmpeg の部品を取得できません。Release の公開状態とファイル名を確認してください: $url"
+          }
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:DEPS_SHA256) { throw 'FFmpeg の部品が壊れているか、別物です' }
           $d = Join-Path $env:RUNNER_TEMP 'deps'; Expand-Archive $zip $d
           $b = Join-Path $env:USERPROFILE 'movplay-build'
